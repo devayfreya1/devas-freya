@@ -698,10 +698,11 @@ if (idle) { this.frame = 0; this.acc = 0; return; }
 const speed = ANIM_CONFIG.fps * (this.key === 'desanclar' ? 2.2 : 1);
 this.acc += dt; const spf = 1 / speed;
 const once = (this.key === 'anclar' || this.key === 'desanclar');
+    const maxF = (this.key === 'colgado' || this.key === 'rescatado') ? 8 : ANIM_CONFIG.totalFrames;
     while (this.acc >= spf) {
       this.acc -= spf;
-      if (once) this.frame = Math.min(ANIM_CONFIG.totalFrames - 1, this.frame + 1);
-      else this.frame = (this.frame + 1) % ANIM_CONFIG.totalFrames;
+      if (once) this.frame = Math.min(maxF - 1, this.frame + 1);
+      else this.frame = (this.frame + 1) % maxF;
     }
 }
 }
@@ -866,8 +867,16 @@ p.x = clamp(p.x, 0, world.def.w - p.w);
 }
 function updateRope(dt) {
 const a = world.players.devas, b = world.players.freya;
-const both = a.inputs.contract && b.inputs.contract;
-world.contracting = a.inputs.contract || b.inputs.contract;
+const aPull = a.inputs.contract && a.anchored;
+const bPull = b.inputs.contract && b.anchored;
+const both = aPull && bPull;
+if ((a.inputs.contract && !a.anchored && a.onGround) || (b.inputs.contract && !b.anchored && b.onGround)) {
+  if (!world._warnAnchorT || world.time - world._warnAnchorT > 2.2) {
+    world._warnAnchorT = world.time;
+    toast("⚓ ¡Ancla (E) primero para sostener y jalar!", 1.8);
+  }
+}
+world.contracting = aPull || bPull;
 if (world.contracting) world.ropeTarget = Math.max(MIN_ROPE, world.ropeTarget - PHYS.contractSpeed * (both ? 1.6 : 1) * dt);
 else world.ropeTarget = Math.min(MAX_ROPE, world.ropeTarget + PHYS.expandSpeed * dt);
 world.ropeLen += (world.ropeTarget - world.ropeLen) * PHYS.ropeSmooth;
@@ -1529,7 +1538,7 @@ const I = ai.inputs;
 for (const k in I) I[k] = false;
 const dx = hero.x - ai.x, dy = hero.y - ai.y, adx = Math.abs(dx);
 const pulse = (world.time % 0.5) < 0.25;
-if (hero.hanging && ai.onGround) { I.contract = true; I.down = true; return; }
+if (hero.hanging && ai.onGround) { if (!ai.anchored) { I.anchor = pulse; } else { I.contract = true; } return; }
 if (ai.hanging) { I.jump = pulse; I.left = dx < -12; I.right = dx > 12; return; }
 if (ai.anchored) { I.anchor = pulse && adx > 90; return; }
 if (adx > 66) {
